@@ -133,6 +133,7 @@ import type { CloudConfig } from "@/lib/cloud";
 import { DEFAULT_CLOUD_CONFIG } from "@/lib/cloud";
 
 export type Section =
+  | "agentHome"
   | "cockpit"
   | "overview"
   | "brief"
@@ -725,7 +726,7 @@ export const useProjectStore = create<State>()(
       complianceRisks: buildDefaultComplianceRisks(),
       ruleSuppressions: [],
       cloudConfig: { ...DEFAULT_CLOUD_CONFIG },
-      section: "cockpit",
+      section: "agentHome",
       showGrid: true,
       showLabels: true,
       showOptional: true,
@@ -1757,6 +1758,16 @@ export const useProjectStore = create<State>()(
     }),
     {
       name: "bloomii-schematic-sketcher",
+      version: 1,
+      // R1: Agent Home is the new default landing. Move users who were still on
+      // the previous default ("cockpit") — or have no stored section — onto it.
+      migrate: (persisted, version) => {
+        const state = persisted as { section?: Section } | undefined;
+        if (state && version < 1 && (!state.section || state.section === "cockpit")) {
+          state.section = "agentHome";
+        }
+        return state as never;
+      },
       partialize: (state) => ({
         project: state.project,
         section: state.section,

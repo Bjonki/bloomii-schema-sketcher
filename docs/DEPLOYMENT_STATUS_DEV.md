@@ -60,6 +60,7 @@ Both tiers are deployed to Azure and passing end-to-end smoke tests.
 - **Frontend default backend URL:** build-time `VITE_BLOOMII_API_URL`; user Cloud Settings override preserved.
 - **AI provenance / trust layer:** every AI answer now carries honest provenance and the app cannot silently pass off local/fallback output as live AI (see below).
 - **Image rollout by digest:** `deploy-app-dev.ps1` now deploys the freshly-built image by immutable `@sha256` digest. Rolling onto an unchanged `:latest` tag is a no-op in Container Apps (keeps the old revision) — pinning the digest guarantees a new revision every build.
+- **Agent Home MVP (R1):** new default landing surface (`agentHome` section) that makes the live Hardware AI Agent the front door — project pulse, live AI status chip (`/ai/verify`), backbone/knowledge status, top blockers, suggested next actions, a prominent agent input, quick prompts, and recent activity. Proposal-only (no silent mutation). Existing Execution Cockpit + Hardware AI Agents pages and all modules preserved. A persist migration moves users off the previous `cockpit` default.
 
 ## AI provenance / trust layer
 

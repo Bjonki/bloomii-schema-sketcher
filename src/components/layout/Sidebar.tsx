@@ -44,11 +44,13 @@ import {
   LayoutGrid,
   Download,
   Sprout,
+  Home,
   type LucideIcon,
 } from "lucide-react";
 import { useProjectStore, type Section } from "@/store/useProjectStore";
 
 const ITEMS: { id: Section; label: string; icon: LucideIcon }[] = [
+  { id: "agentHome", label: "Agent Home", icon: Home },
   { id: "cockpit", label: "Execution Cockpit", icon: Gauge },
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "brief", label: "Brief", icon: FileText },

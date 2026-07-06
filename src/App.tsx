@@ -44,11 +44,13 @@ import { FeedbackDocumentImportPage } from "@/components/feedbackDocs/FeedbackDo
 import { AiEngineeringReasoningPage } from "@/components/aiReasoning/AiEngineeringReasoningPage";
 import { TestIntelligencePage } from "@/components/testIntelligence/TestIntelligencePage";
 import { AgentRunsPage } from "@/components/agents/AgentRunsPage";
+import { AgentHomePage } from "@/components/agentHome/AgentHomePage";
 import { McpSettingsPage } from "@/components/mcp/McpSettingsPage";
 import { PlatformStatusPage } from "@/components/platform/PlatformStatusPage";
 import { ExportPanel } from "@/components/export/ExportPanel";
 
 const MOBILE_SECTIONS: { value: Section; label: string }[] = [
+  { value: "agentHome", label: "Agent Home" },
   { value: "cockpit", label: "Execution Cockpit" },
   { value: "overview", label: "Overview" },
   { value: "brief", label: "Brief" },
@@ -97,6 +99,8 @@ const MOBILE_SECTIONS: { value: Section; label: string }[] = [
 
 function ActivePanel({ section }: { section: Section }) {
   switch (section) {
+    case "agentHome":
+      return <AgentHomePage />;
     case "cockpit":
       return <ExecutionCockpitPage />;
     case "overview":

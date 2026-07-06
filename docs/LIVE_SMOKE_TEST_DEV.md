@@ -88,3 +88,29 @@ The app now proves — rather than asserts — that a live model answered:
 - Artifact upload initially 500'd — `InvalidResourceName` because the per-project
   blob container name contained an underscore (`proj-cp_…`). Fixed by sanitizing
   the container name; re-verified passing (test #8).
+
+## R1 — Agent Home MVP (2026-07-06)
+
+New default landing surface that makes the live Hardware AI Agent the front door.
+
+| # | Test | Action | Result |
+|---|---|---|---|
+| R1.1 | Deployed bundle | `GET <frontend>/` | ✅ HTTP 200, serves new build `index-IBtCTgwD.js` |
+| R1.2 | Default landing | open app | ✅ Agent Home is the default section (store default `agentHome` + persist migration off `cockpit`) |
+| R1.3 | Execution Cockpit still reachable | nav → Execution Cockpit | ✅ route preserved; Agent Home header links to it |
+| R1.4 | Live AI status chip | `GET /ai/verify` | ✅ `liveModelCall:true`, `azure_openai`, `gpt-5-nano-2025-08-07` → green "Live AI" chip |
+| R1.5 | Backbone status | `GET /cloud/status` | ✅ `backend=ok`, `search=ok` → backend + knowledge chips |
+| R1.6 | Quick prompt "What should I do next?" | `POST /agents/run` (`engineering_copilot_cloud`) | ✅ `status=needs_review`, `liveModelCall:true`, real `chatcmpl-…` id, 1514 tokens |
+| R1.7 | AI Source badge on answer | agent answer render | ✅ `AiSourceBadge` shown with the run's provenance (live/green) |
+| R1.8 | Unsynced project affordance | fresh project, cloud on | ✅ "Sync to activate the live agent" shown; run auto-syncs to cloud id (`cp_…`) |
+| R1.9 | Cloud-off labeling | cloud disabled | ✅ input disabled + amber notice; local Copilot noted as clearly labeled local |
+| R1.10 | Tests / typecheck / build | `npm run typecheck && test && build` | ✅ typecheck clean, 395 tests pass (9 new), build OK |
+
+**Notes / honest limitations:**
+- No component-render test harness (no jsdom / testing-library in this repo), so
+  Agent Home *rendering* is validated via typecheck + production build + live smoke,
+  not a mounted-component unit test. The pure logic (pulse assembly, availability,
+  quick-prompt catalog, grounding-context builder) is unit-tested (9 tests).
+- Knowledge freshness has no true "last ingest" signal yet; the chip honestly shows
+  the AI Search component state ("search online") or "not verified yet" rather than a
+  freshness claim (deferred to a later epic).

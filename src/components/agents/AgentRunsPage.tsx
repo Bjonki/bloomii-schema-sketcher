@@ -12,6 +12,7 @@ import {
   type GroundingScope,
   type ProposedAction,
 } from "@/lib/agents";
+import { buildAgentProjectContext } from "@/lib/agents/projectContext";
 import { CloudClient } from "@/lib/cloud";
 import type { PcbConstraint } from "@/lib/pcb";
 import { AgentRunPanel } from "./AgentRunPanel";
@@ -103,51 +104,19 @@ export function AgentRunsPage() {
 
   // Assemble the read-only project context snapshot for grounding.
   const buildContext = useCallback(
-    (pastedFeedback?: string): Record<string, unknown> => {
-      const currentRevision = revisions.find((r) => r.id === currentRevisionId);
-      const topFmea = [...fmeaItems].sort((a, b) => b.rpn - a.rpn).slice(0, 8).map((f) => ({
-        code: f.fmeaCode,
-        failureMode: f.failureMode,
-        criticality: f.criticality,
-        subsystem: f.subsystem,
-        hasTest: f.linkedTestCaseIds.length > 0,
-      }));
-      const criticalPcb = pcbConstraints.filter((c) => c.severity === "critical" && c.status !== "accepted").length;
-      const presentCategories = new Set(pcbConstraints.map((c) => c.category));
-      const recommended = ["rf_antenna", "sensor_placement", "analog", "connector", "debug", "test_points"] as const;
-      const missingPcb = recommended.filter((r) => !presentCategories.has(r));
-      const unmappedCritical = componentMappings
-        .filter((m) => !m.selectedEntryId && !(m.manualOverride && m.manualOverride.trim()))
-        .map((m) => m.blockId);
-      const unresolvedCritical = expertFeedbackItems.filter(
-        (f) =>
-          (f.severity === "critical" || f.severity === "major") &&
-          f.status !== "verified" &&
-          f.status !== "implemented" &&
-          f.status !== "rejected" &&
-          f.status !== "deferred",
-      ).length;
-      const blockingGates = pilotPack.riskGates.filter((g) => g.status === "stop").map((g) => ({ title: g.title }));
-      const traceabilityGaps = traceabilityRequirements
-        .filter((r) => r.status === "unsatisfied")
-        .slice(0, 8)
-        .map((r) => ({ requirementCode: r.requirementCode, gapType: "unsatisfied" }));
-
-      return {
-        currentRevision: currentRevision ? { code: currentRevision.revisionCode, status: currentRevision.status } : null,
-        fmeaTopRisks: topFmea,
-        pcbConstraints: { criticalCount: criticalPcb, missing: missingPcb },
-        testPlan: {
-          mustNotPassed: testPlan.testCases.filter((t) => t.priority === "must" && t.status !== "passed").length,
-          totalCases: testPlan.testCases.length,
-        },
-        componentMapping: { unmappedCritical },
-        expertFeedback: { unresolvedCritical, rawFeedbackText: pastedFeedback ?? "" },
-        pilotPack: { blockingGates, readinessLabel: pilotPack.readinessStatus },
-        traceabilityGaps,
-        knowledgeGraph: {},
-      };
-    },
+    (pastedFeedback?: string): Record<string, unknown> =>
+      buildAgentProjectContext({
+        revisions,
+        currentRevisionId,
+        fmeaItems,
+        pcbConstraints,
+        componentMappings,
+        expertFeedbackItems,
+        pilotPack,
+        traceabilityRequirements,
+        testPlan,
+        pastedFeedback,
+      }),
     [revisions, currentRevisionId, fmeaItems, pcbConstraints, componentMappings, expertFeedbackItems, pilotPack, traceabilityRequirements, testPlan],
   );
 
