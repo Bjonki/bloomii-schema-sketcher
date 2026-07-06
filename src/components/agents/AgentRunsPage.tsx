@@ -12,6 +12,7 @@ import {
   type GroundingScope,
   type ProposedAction,
 } from "@/lib/agents";
+import { CloudClient } from "@/lib/cloud";
 import type { PcbConstraint } from "@/lib/pcb";
 import { AgentRunPanel } from "./AgentRunPanel";
 import { AgentResultView } from "./AgentResultView";
@@ -44,10 +45,12 @@ export function AgentRunsPage() {
   const patchProject = useProjectStore((s) => s.patchProject);
 
   const client = useMemo(() => new AgentClient({ config: cloudConfig }), [cloudConfig]);
+  const cloudClient = useMemo(() => new CloudClient({ config: cloudConfig }), [cloudConfig]);
   const enabled = cloudConfig.enabled && cloudConfig.backendUrl.trim().length > 0;
 
   const [run, setRun] = useState<AgentRun | null>(null);
   const [history, setHistory] = useState<AgentRun[]>([]);
+  const [cloudProjectId, setCloudProjectId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -58,11 +61,41 @@ export function AgentRunsPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  // The backend keys projects, per-project search indexes, run history and audit
+  // to a CLOUD project id (cp_…) created from the local project on first sync —
+  // NOT the local project id. Ensure the project is synced (idempotent) and use
+  // the returned cloud id for every agent call, otherwise the API returns 404.
+  const ensureCloudProject = useCallback(async (): Promise<string | null> => {
+    if (cloudProjectId) return cloudProjectId;
+    const res = await cloudClient.syncProject({
+      localProjectId: project.id,
+      name: project.projectName,
+      revision: project.revision,
+      ownerId: cloudConfig.ownerId,
+      schemaVersion: project.schemaVersion,
+      localUpdatedAt: project.updatedAt,
+      metadata: { lifecycleStage: project.lifecycleStage },
+    });
+    if (!res.ok) {
+      setError(`Cloud sync failed: ${res.error.message}`);
+      return null;
+    }
+    setCloudProjectId(res.value.id);
+    return res.value.id;
+  }, [cloudProjectId, cloudClient, project, cloudConfig.ownerId]);
+
+  // Drop the cached cloud id when the active local project changes.
+  useEffect(() => {
+    setCloudProjectId(null);
+  }, [project.id]);
+
   const refreshHistory = useCallback(async () => {
     if (!enabled) return;
-    const res = await client.listRuns(project.id);
+    const cid = await ensureCloudProject();
+    if (!cid) return;
+    const res = await client.listRuns(cid);
     if (res.ok) setHistory(res.value);
-  }, [client, enabled, project.id]);
+  }, [client, enabled, ensureCloudProject]);
 
   useEffect(() => {
     if (enabled) void refreshHistory();
@@ -127,8 +160,13 @@ export function AgentRunsPage() {
       setLoading(true);
       setError(null);
       setRun(null);
+      const cloudId = await ensureCloudProject();
+      if (!cloudId) {
+        setLoading(false);
+        return;
+      }
       const res = await client.run({
-        projectId: project.id,
+        projectId: cloudId,
         revisionId: project.revision,
         agentType,
         input,
@@ -145,7 +183,7 @@ export function AgentRunsPage() {
       }
       setLoading(false);
     },
-    [client, project.id, project.revision, buildContext, cloudConfig.costWarningEnabled, cloudConfig.requireLiveAi, refreshHistory],
+    [client, ensureCloudProject, project.revision, buildContext, cloudConfig.costWarningEnabled, cloudConfig.requireLiveAi, refreshHistory],
   );
 
   // ---- Convert an APPROVED proposal into a local project object -------------
