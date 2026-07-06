@@ -238,9 +238,18 @@ export interface CloudConfig {
   autoPollJobs: boolean;
 }
 
+// Optional build-time default backend URL for a deployed frontend. When set
+// (via VITE_BLOOMII_API_URL at build), a fresh browser defaults to cloud-on and
+// points at this API. A user's saved Cloud Settings always override this.
+const ENV_API_URL =
+  (typeof import.meta !== "undefined" && (import.meta as ImportMeta).env?.VITE_BLOOMII_API_URL
+    ? String((import.meta as ImportMeta).env.VITE_BLOOMII_API_URL)
+    : ""
+  ).trim();
+
 export const DEFAULT_CLOUD_CONFIG: CloudConfig = {
-  enabled: false,
-  backendUrl: "",
+  enabled: ENV_API_URL.length > 0,
+  backendUrl: ENV_API_URL,
   ownerId: "local-owner",
   costWarningEnabled: true,
   maxUploadMb: 25,

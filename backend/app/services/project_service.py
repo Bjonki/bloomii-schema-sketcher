@@ -53,7 +53,9 @@ class ProjectService:
 
         if existing is None:
             cloud_id = gen_id("cp")
-            container = f"proj-{cloud_id}"
+            # Blob container names must be lowercase and cannot contain
+            # underscores (gen_id yields "cp_<hex>"), so sanitize like the index.
+            container = f"proj-{cloud_id}".replace("_", "-").lower()
             index = get_search_index().index_name(cloud_id)
             get_blob_store().ensure_container(container)
             project = CloudProject(

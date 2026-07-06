@@ -36,17 +36,50 @@ param postgresAdminLogin string = 'bloomiiadmin'
 @secure()
 param postgresAdminPassword string
 
+@description('PostgreSQL compute SKU. Burstable B1ms is the cheapest dev tier.')
+param postgresSkuName string = 'Standard_B1ms'
+
+@description('PostgreSQL compute tier.')
+@allowed([ 'Burstable', 'GeneralPurpose', 'MemoryOptimized' ])
+param postgresSkuTier string = 'Burstable'
+
+@description('PostgreSQL availability zone. Empty string lets Azure pick a zone with capacity.')
+param postgresAvailabilityZone string = ''
+
+@description('Region for PostgreSQL. May differ from the main location to work around regional capacity limits (e.g. Burstable capacity shortage).')
+param postgresLocation string = location
+
 @description('Chat model deployment name (configurable for cost control).')
-param openAiChatDeployment string = 'gpt-4o-mini'
+param openAiChatDeployment string = 'gpt-5-nano'
 
 @description('Chat model + version to deploy.')
-param openAiChatModel string = 'gpt-4o-mini'
-param openAiChatModelVersion string = '2024-07-18'
+param openAiChatModel string = 'gpt-5-nano'
+param openAiChatModelVersion string = '2025-08-07'
+
+@description('Deployment SKU for the chat model. gpt-5 family requires GlobalStandard.')
+@allowed([ 'Standard', 'GlobalStandard', 'DataZoneStandard' ])
+param openAiChatSku string = 'GlobalStandard'
 
 @description('Embedding model deployment name.')
 param openAiEmbeddingDeployment string = 'text-embedding-3-small'
 param openAiEmbeddingModel string = 'text-embedding-3-small'
 param openAiEmbeddingModelVersion string = '1'
+
+@description('Deployment SKU for the embedding model. GlobalStandard is broadly available.')
+@allowed([ 'Standard', 'GlobalStandard', 'DataZoneStandard' ])
+param openAiEmbeddingSku string = 'GlobalStandard'
+
+@description('Container image for the API app. Defaults to a public placeholder until the real backend image is built into ACR.')
+param apiImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Container image for the background worker app.')
+param workerImage string = 'mcr.microsoft.com/azuredocs/containerapps-helloworld:latest'
+
+@description('Ingress target port for the API container (80 for the placeholder image, 8000 for the FastAPI image).')
+param apiTargetPort int = 80
+
+@description('Comma-separated list of allowed CORS origins for the API (add the deployed frontend URL here).')
+param corsOrigins string = 'http://localhost:5173,http://localhost:5174'
 
 @description('Azure AI Search SKU. basic is the smallest production tier (cost aware).')
 @allowed([ 'free', 'basic', 'standard' ])
@@ -69,9 +102,10 @@ var kvName = toLower('${namePrefix}-kv-${substring(suffix, 0, 6)}')
 var openAiName = toLower('${namePrefix}-openai-${substring(suffix, 0, 6)}')
 var docIntelName = toLower('${namePrefix}-docint-${substring(suffix, 0, 6)}')
 var postgresName = toLower('${namePrefix}-pg-${substring(suffix, 0, 6)}')
-var apiPlanName = '${namePrefix}-api-plan-${environmentName}'
+var caeName = '${namePrefix}-cae-${environmentName}'
 var apiAppName = '${namePrefix}-api-${substring(suffix, 0, 6)}'
-var funcAppName = '${namePrefix}-func-${substring(suffix, 0, 6)}'
+var workerAppName = '${namePrefix}-worker-${substring(suffix, 0, 6)}'
+var acrName = toLower('${namePrefix}acr${substring(suffix, 0, 8)}')
 var miName = '${namePrefix}-id-${environmentName}'
 var lawName = '${namePrefix}-law-${environmentName}'
 var appInsightsName = '${namePrefix}-appi-${environmentName}'
@@ -86,6 +120,7 @@ var roleSearchServiceContributor = '7ca78c08-252a-4471-8644-bb5ff32d4ba0'
 var roleOpenAiUser = '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
 var roleCognitiveServicesUser = 'a97b65f3-24c7-4388-baec-2e87135dc908'
 var roleKeyVaultSecretsUser = '4633458b-17de-408a-b874-0445c86b69e6'
+var roleAcrPull = '7f951dda-4ed3-4680-a7ca-43fe172d538d'
 
 // ------------------------------------------------------------- identity ------
 resource managedIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
@@ -168,16 +203,17 @@ resource keyVault 'Microsoft.KeyVault/vaults@2023-07-01' = {
 // -------------------------------------------------------------- database -----
 resource postgres 'Microsoft.DBforPostgreSQL/flexibleServers@2023-06-01-preview' = {
   name: postgresName
-  location: location
+  location: postgresLocation
   tags: tags
   sku: {
-    name: 'Standard_B1ms'
-    tier: 'Burstable'
+    name: postgresSkuName
+    tier: postgresSkuTier
   }
   properties: {
     version: '16'
     administratorLogin: postgresAdminLogin
     administratorLoginPassword: postgresAdminPassword
+    availabilityZone: postgresAvailabilityZone
     storage: { storageSizeGB: 32 }
     backup: { backupRetentionDays: 7, geoRedundantBackup: 'Disabled' }
     highAvailability: { mode: 'Disabled' }
@@ -237,7 +273,7 @@ resource openAi 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
 resource chatDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
   parent: openAi
   name: openAiChatDeployment
-  sku: { name: 'Standard', capacity: openAiChatCapacity }
+  sku: { name: openAiChatSku, capacity: openAiChatCapacity }
   properties: {
     model: { format: 'OpenAI', name: openAiChatModel, version: openAiChatModelVersion }
   }
@@ -247,7 +283,7 @@ resource embeddingDeployment 'Microsoft.CognitiveServices/accounts/deployments@2
   parent: openAi
   name: openAiEmbeddingDeployment
   dependsOn: [ chatDeployment ]
-  sku: { name: 'Standard', capacity: openAiEmbeddingCapacity }
+  sku: { name: openAiEmbeddingSku, capacity: openAiEmbeddingCapacity }
   properties: {
     model: { format: 'OpenAI', name: openAiEmbeddingModel, version: openAiEmbeddingModelVersion }
   }
@@ -268,17 +304,42 @@ resource docIntel 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
 }
 
 // ------------------------------------------------------- backend API ---------
-resource apiPlan 'Microsoft.Web/serverfarms@2023-12-01' = {
-  name: apiPlanName
+// Hosted on Azure Container Apps (consumption) — no dedicated VM quota needed.
+// Provisioned with a public placeholder image; replace with the real backend
+// image after infra is up (see scripts / DEPLOYMENT_STATUS_DEV.md).
+
+// Container registry for the backend image (pulled by the Managed Identity).
+resource acr 'Microsoft.ContainerRegistry/registries@2023-11-01-preview' = {
+  name: acrName
   location: location
   tags: tags
-  sku: { name: 'B1', tier: 'Basic' }
-  kind: 'linux'
-  properties: { reserved: true }
+  sku: { name: 'Basic' }
+  properties: {
+    adminUserEnabled: false
+  }
 }
 
-var commonAppSettings = [
+resource raAcrPull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(acr.id, managedIdentity.id, roleAcrPull)
+  scope: acr
+  properties: {
+    principalId: managedIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', roleAcrPull)
+  }
+}
+
+var registryConfig = [
+  {
+    server: acr.properties.loginServer
+    identity: managedIdentity.id
+  }
+]
+
+// Plain environment variables shared by API + worker.
+var baseEnv = [
   { name: 'ENVIRONMENT', value: environmentName }
+  { name: 'CORS_ORIGINS', value: corsOrigins }
   { name: 'AZURE_CLIENT_ID', value: managedIdentity.properties.clientId }
   { name: 'AZURE_KEY_VAULT_URL', value: keyVault.properties.vaultUri }
   { name: 'AZURE_STORAGE_ACCOUNT', value: storage.name }
@@ -290,60 +351,126 @@ var commonAppSettings = [
   { name: 'AZURE_OPENAI_DEPLOYMENT', value: openAiChatDeployment }
   { name: 'AZURE_OPENAI_EMBEDDING_DEPLOYMENT', value: openAiEmbeddingDeployment }
   { name: 'AZURE_DOCUMENT_INTELLIGENCE_ENDPOINT', value: docIntel.properties.endpoint }
-  { name: 'DATABASE_URL', value: '@Microsoft.KeyVault(SecretUri=${dbUrlSecret.properties.secretUri})' }
   { name: 'APPLICATIONINSIGHTS_CONNECTION_STRING', value: appInsights.properties.ConnectionString }
   { name: 'MCP_ENABLED', value: 'true' }
   { name: 'MCP_ALLOW_WRITE_TOOLS', value: 'false' }
 ]
 
-resource apiApp 'Microsoft.Web/sites@2023-12-01' = {
-  name: apiAppName
+// DATABASE_URL resolves from Key Vault via the Managed Identity (secretRef).
+var databaseEnv = [
+  { name: 'DATABASE_URL', secretRef: 'database-url' }
+]
+
+var kvSecretRef = [
+  {
+    name: 'database-url'
+    keyVaultUrl: dbUrlSecret.properties.secretUri
+    identity: managedIdentity.id
+  }
+]
+
+// Health probes only apply once the real FastAPI image (port 8000) is deployed;
+// the public placeholder image listens on :80 and has no /health endpoint.
+var apiProbes = [
+  {
+    type: 'Liveness'
+    httpGet: { path: '/health', port: apiTargetPort }
+    initialDelaySeconds: 15
+    periodSeconds: 30
+    failureThreshold: 3
+  }
+  {
+    type: 'Readiness'
+    httpGet: { path: '/health', port: apiTargetPort }
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    failureThreshold: 3
+  }
+]
+
+// Container Apps managed environment (logs to Log Analytics).
+resource containerEnv 'Microsoft.App/managedEnvironments@2024-03-01' = {
+  name: caeName
   location: location
   tags: tags
-  kind: 'app,linux'
-  identity: {
-    type: 'UserAssigned'
-    userAssignedIdentities: { '${managedIdentity.id}': {} }
-  }
   properties: {
-    serverFarmId: apiPlan.id
-    httpsOnly: true
-    keyVaultReferenceIdentity: managedIdentity.id
-    siteConfig: {
-      linuxFxVersion: 'PYTHON|3.11'
-      ftpsState: 'Disabled'
-      minTlsVersion: '1.2'
-      appCommandLine: 'uvicorn app.main:app --host 0.0.0.0 --port 8000'
-      appSettings: commonAppSettings
+    appLogsConfiguration: {
+      destination: 'log-analytics'
+      logAnalyticsConfiguration: {
+        customerId: law.properties.customerId
+        sharedKey: law.listKeys().primarySharedKey
+      }
     }
   }
 }
 
-// --------------------------------------- ingestion / background functions ----
-resource funcApp 'Microsoft.Web/sites@2023-12-01' = {
-  name: funcAppName
+// API container app (external ingress). Placeholder image listens on :80;
+// switch targetPort to 8000 when deploying the real FastAPI image.
+resource apiApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: apiAppName
   location: location
   tags: tags
-  kind: 'functionapp,linux'
   identity: {
     type: 'UserAssigned'
     userAssignedIdentities: { '${managedIdentity.id}': {} }
   }
+  dependsOn: [ raKvSecrets, raAcrPull ]
   properties: {
-    serverFarmId: apiPlan.id
-    httpsOnly: true
-    keyVaultReferenceIdentity: managedIdentity.id
-    siteConfig: {
-      linuxFxVersion: 'PYTHON|3.11'
-      ftpsState: 'Disabled'
-      minTlsVersion: '1.2'
-      appSettings: concat(commonAppSettings, [
-        { name: 'FUNCTIONS_EXTENSION_VERSION', value: '~4' }
-        { name: 'FUNCTIONS_WORKER_RUNTIME', value: 'python' }
-        { name: 'AzureWebJobsStorage__accountName', value: storage.name }
-        { name: 'AzureWebJobsStorage__credential', value: 'managedidentity' }
-        { name: 'AzureWebJobsStorage__clientId', value: managedIdentity.properties.clientId }
-      ])
+    managedEnvironmentId: containerEnv.id
+    configuration: {
+      activeRevisionsMode: 'Single'
+      ingress: {
+        external: true
+        targetPort: apiTargetPort
+        transport: 'auto'
+        allowInsecure: false
+      }
+      secrets: kvSecretRef
+      registries: registryConfig
+    }
+    template: {
+      containers: [
+        {
+          name: 'api'
+          image: apiImage
+          resources: { cpu: json('0.5'), memory: '1Gi' }
+          env: concat(baseEnv, databaseEnv)
+          probes: apiTargetPort == 8000 ? apiProbes : []
+        }
+      ]
+      scale: { minReplicas: 1, maxReplicas: 2 }
+    }
+  }
+}
+
+// --------------------------------------- ingestion / background worker -------
+// Background job processor (no ingress). Same identity + settings as the API.
+resource workerApp 'Microsoft.App/containerApps@2024-03-01' = {
+  name: workerAppName
+  location: location
+  tags: tags
+  identity: {
+    type: 'UserAssigned'
+    userAssignedIdentities: { '${managedIdentity.id}': {} }
+  }
+  dependsOn: [ raKvSecrets, raAcrPull ]
+  properties: {
+    managedEnvironmentId: containerEnv.id
+    configuration: {
+      activeRevisionsMode: 'Single'
+      secrets: kvSecretRef
+      registries: registryConfig
+    }
+    template: {
+      containers: [
+        {
+          name: 'worker'
+          image: workerImage
+          resources: { cpu: json('0.25'), memory: '0.5Gi' }
+          env: concat(baseEnv, databaseEnv)
+        }
+      ]
+      scale: { minReplicas: 1, maxReplicas: 1 }
     }
   }
 }
@@ -420,8 +547,8 @@ resource raKvSecrets 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
 }
 
 // ----------------------------------------------------------------- outputs ---
-output apiUrl string = 'https://${apiApp.properties.defaultHostName}'
-output functionAppName string = funcApp.name
+output apiUrl string = 'https://${apiApp.properties.configuration.ingress.fqdn}'
+output workerAppName string = workerApp.name
 output managedIdentityClientId string = managedIdentity.properties.clientId
 output storageAccount string = storage.name
 output searchEndpoint string = 'https://${search.name}.search.windows.net'
@@ -429,3 +556,4 @@ output openAiEndpoint string = openAi.properties.endpoint
 output documentIntelligenceEndpoint string = docIntel.properties.endpoint
 output keyVaultUri string = keyVault.properties.vaultUri
 output appInsightsConnectionString string = appInsights.properties.ConnectionString
+output acrLoginServer string = acr.properties.loginServer

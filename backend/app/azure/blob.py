@@ -64,14 +64,17 @@ class BlobStore:
             path.write_bytes(data)
             return path.resolve().as_uri()
 
+        from azure.core.exceptions import ResourceNotFoundError  # type: ignore
         from azure.storage.blob import ContentSettings  # type: ignore
 
+        content_settings = ContentSettings(content_type=content_type)
         client = svc.get_blob_client(container=container, blob=blob_name)
-        client.upload_blob(
-            data,
-            overwrite=True,
-            content_settings=ContentSettings(content_type=content_type),
-        )
+        try:
+            client.upload_blob(data, overwrite=True, content_settings=content_settings)
+        except ResourceNotFoundError:
+            # The per-project container does not exist yet — create it and retry.
+            self.ensure_container(container)
+            client.upload_blob(data, overwrite=True, content_settings=content_settings)
         return client.url
 
     def download(self, container: str, blob_name: str) -> bytes:

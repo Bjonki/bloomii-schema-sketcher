@@ -14,6 +14,11 @@ from ..config import get_settings
 from .credentials import get_credential
 from .retry import with_retries
 
+try:  # openai is optional in local-first mode
+    from openai import BadRequestError as _BadRequestError  # type: ignore
+except Exception:  # pragma: no cover - offline without the openai package
+    _BadRequestError = Exception
+
 
 class OpenAIClient:
     def __init__(self) -> None:
@@ -60,15 +65,20 @@ class OpenAIClient:
             return _fallback_chat(system, user)
 
         def _call() -> str:
-            resp = client.chat.completions.create(
-                model=self.settings.azure_openai_deployment,
-                messages=[
+            base: dict[str, Any] = {
+                "model": self.settings.azure_openai_deployment,
+                "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
                 ],
-                max_tokens=cap,
-                temperature=0.2,
-            )
+            }
+            try:
+                # Modern models (gpt-5 family / reasoning) use
+                # max_completion_tokens and only support the default temperature.
+                resp = client.chat.completions.create(**base, max_completion_tokens=cap)
+            except (_BadRequestError, TypeError):
+                # Legacy models (e.g. gpt-4o) use max_tokens and allow temperature.
+                resp = client.chat.completions.create(**base, max_tokens=cap, temperature=0.2)
             return resp.choices[0].message.content or ""
 
         try:

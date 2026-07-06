@@ -4,24 +4,28 @@
   "parameters": {
     "namePrefix": { "value": "bloomii" },
     "environmentName": { "value": "dev" },
-    "location": { "value": "eastus2" },
+    "location": { "value": "swedencentral" },
+    "postgresLocation": { "value": "westeurope" },
     "postgresAdminLogin": { "value": "bloomiiadmin" },
     "postgresAdminPassword": {
       "reference": {
         "keyVault": {
-          "id": "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/<BOOTSTRAP_RG>/providers/Microsoft.KeyVault/vaults/<BOOTSTRAP_KV>"
+          "id": "/subscriptions/e735a6ff-270d-4569-8b25-48518bdc6e9f/resourceGroups/rg-bloomii-bootstrap-dev/providers/Microsoft.KeyVault/vaults/kv-bloomii-bootstrap-dev"
         },
         "secretName": "bloomii-postgres-admin-password"
       }
     },
-    "openAiChatDeployment": { "value": "gpt-4o-mini" },
-    "openAiChatModel": { "value": "gpt-4o-mini" },
-    "openAiChatModelVersion": { "value": "2024-07-18" },
+    "openAiChatDeployment": { "value": "gpt-5-nano" },
+    "openAiChatModel": { "value": "gpt-5-nano" },
+    "openAiChatModelVersion": { "value": "2025-08-07" },
+    "openAiChatSku": { "value": "GlobalStandard" },
     "openAiEmbeddingDeployment": { "value": "text-embedding-3-small" },
     "openAiEmbeddingModel": { "value": "text-embedding-3-small" },
     "openAiEmbeddingModelVersion": { "value": "1" },
+    "openAiEmbeddingSku": { "value": "GlobalStandard" },
     "searchSku": { "value": "basic" },
     "openAiChatCapacity": { "value": 10 },
-    "openAiEmbeddingCapacity": { "value": 10 }
+    "openAiEmbeddingCapacity": { "value": 10 },
+    "corsOrigins": { "value": "http://localhost:5173,http://localhost:5174,https://bloomiiwebe735a6ff.z1.web.core.windows.net" }
   }
 }
