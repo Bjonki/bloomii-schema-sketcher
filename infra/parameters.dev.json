@@ -1,0 +1,27 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "namePrefix": { "value": "bloomii" },
+    "environmentName": { "value": "dev" },
+    "location": { "value": "eastus2" },
+    "postgresAdminLogin": { "value": "bloomiiadmin" },
+    "postgresAdminPassword": {
+      "reference": {
+        "keyVault": {
+          "id": "/subscriptions/<SUBSCRIPTION_ID>/resourceGroups/<BOOTSTRAP_RG>/providers/Microsoft.KeyVault/vaults/<BOOTSTRAP_KV>"
+        },
+        "secretName": "bloomii-postgres-admin-password"
+      }
+    },
+    "openAiChatDeployment": { "value": "gpt-4o-mini" },
+    "openAiChatModel": { "value": "gpt-4o-mini" },
+    "openAiChatModelVersion": { "value": "2024-07-18" },
+    "openAiEmbeddingDeployment": { "value": "text-embedding-3-small" },
+    "openAiEmbeddingModel": { "value": "text-embedding-3-small" },
+    "openAiEmbeddingModelVersion": { "value": "1" },
+    "searchSku": { "value": "basic" },
+    "openAiChatCapacity": { "value": 10 },
+    "openAiEmbeddingCapacity": { "value": 10 }
+  }
+}

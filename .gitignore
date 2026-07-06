@@ -1,0 +1,50 @@
+# ---------------------------------------------------------------------------
+# Bloomii Schematic Sketcher — repository ignore rules
+# Keep secrets, build outputs, virtualenvs, and local runtime artifacts OUT.
+# ---------------------------------------------------------------------------
+
+# --- Node / frontend --------------------------------------------------------
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# --- Python / backend -------------------------------------------------------
+backend/.venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+*.egg-info/
+
+# --- Local runtime artifacts ------------------------------------------------
+backend/.local-blobs/
+*.local
+
+# --- Environment / secrets --------------------------------------------------
+.env
+.env.*
+# ...but keep documented example env files:
+!.env.example
+!backend/.env.example
+
+# --- Local Azure credentials ------------------------------------------------
+.azure/
+*.publishsettings
+*.pfx
+*.pem
+azureauth.json
+
+# --- Logs / temp / generated ------------------------------------------------
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.bak
+
+# --- OS / editor ------------------------------------------------------------
+.DS_Store
+Thumbs.db

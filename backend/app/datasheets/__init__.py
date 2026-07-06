@@ -1,0 +1,62 @@
+"""Datasheet + Component Intelligence Pipeline."""
+
+from .datasheet_types import (
+    ApplyProposal,
+    ApplyRequest,
+    ApplyResponse,
+    ComponentRole,
+    DatasheetDocument,
+    DocumentType,
+    ExtractedComponentSpec,
+    ExtractedField,
+    ExtractionStatus,
+    FieldCategory,
+    FieldVerification,
+    ParseResult,
+    ParseStatus,
+    ROLE_LABELS,
+    SourceCitation,
+    TargetModule,
+    VerificationStatus,
+    VerifyRequest,
+)
+from .datasheet_parser import (
+    blob_container_for,
+    get_datasheet_store,
+    guess_doc_type,
+    guess_role,
+    parse_datasheet,
+    store_raw_datasheet,
+)
+from .component_extractor import build_apply_proposals, extract_spec
+from .datasheet_validation import validate_spec
+
+__all__ = [
+    "ApplyProposal",
+    "ApplyRequest",
+    "ApplyResponse",
+    "ComponentRole",
+    "DatasheetDocument",
+    "DocumentType",
+    "ExtractedComponentSpec",
+    "ExtractedField",
+    "ExtractionStatus",
+    "FieldCategory",
+    "FieldVerification",
+    "ParseResult",
+    "ParseStatus",
+    "ROLE_LABELS",
+    "SourceCitation",
+    "TargetModule",
+    "VerificationStatus",
+    "VerifyRequest",
+    "blob_container_for",
+    "get_datasheet_store",
+    "guess_doc_type",
+    "guess_role",
+    "parse_datasheet",
+    "store_raw_datasheet",
+    "build_apply_proposals",
+    "extract_spec",
+    "validate_spec",
+]

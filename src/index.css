@@ -1,0 +1,23 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: theme("fontFamily.sans");
+  }
+  body {
+    @apply bg-greenhouse-50/40 text-slate-700 antialiased;
+  }
+  /* Calm, thin scrollbars */
+  *::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  *::-webkit-scrollbar-thumb {
+    @apply rounded-full bg-greenhouse-200;
+  }
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
