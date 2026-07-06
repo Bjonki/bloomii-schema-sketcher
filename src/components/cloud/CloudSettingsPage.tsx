@@ -12,10 +12,12 @@ import {
   type CloudProject,
   type CloudStatus,
   type CloudSyncDecision,
+  type AiProvenance,
 } from "@/lib/cloud";
 import { downloadTextFile, copyToClipboard } from "@/lib/export/exportTypes";
 import { CloudStatusPanel } from "./CloudStatusPanel";
 import { CloudJobMonitor } from "./CloudJobMonitor";
+import { AiSourceBadge } from "@/components/common/AiSourceBadge";
 
 type Tab = "connection" | "sync" | "jobs" | "readiness";
 
@@ -46,6 +48,9 @@ export function CloudSettingsPage() {
   const [cloudProject, setCloudProject] = useState<CloudProject | null>(null);
   const [pushing, setPushing] = useState(false);
   const [pushMsg, setPushMsg] = useState<string | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [verifyProvenance, setVerifyProvenance] = useState<AiProvenance | null>(null);
+  const [verifyError, setVerifyError] = useState<string | null>(null);
 
   // The client never receives Azure secrets; the token provider hook would
   // supply a short-lived user token (MSAL) in a real deployment.
@@ -101,6 +106,16 @@ export function CloudSettingsPage() {
     setCloudProject(cp.ok ? cp.value : null);
     setTesting(false);
   }, [client, project.id]);
+
+  const verifyAi = useCallback(async () => {
+    setVerifying(true);
+    setVerifyError(null);
+    setVerifyProvenance(null);
+    const res = await client.verifyAi(cloudConfig.requireLiveAi);
+    if (res.ok) setVerifyProvenance(res.value);
+    else setVerifyError(res.error.message);
+    setVerifying(false);
+  }, [client, cloudConfig.requireLiveAi]);
 
   const pushProject = useCallback(async () => {
     setPushing(true);
@@ -197,6 +212,12 @@ export function CloudSettingsPage() {
                 hint="Recommended. Shows a confirmation before any billable Azure OpenAI / ingestion call."
               />
               <Toggle
+                checked={cloudConfig.requireLiveAi}
+                onChange={(v) => setCloudConfig({ requireLiveAi: v })}
+                label="Require live AI (no silent fallback)"
+                hint="When on, AI answers must come from a live Azure model. If the model is unavailable the app shows an error instead of deterministic fallback text."
+              />
+              <Toggle
                 checked={cloudConfig.autoPollJobs}
                 onChange={(v) => setCloudConfig({ autoPollJobs: v })}
                 label="Auto-poll running jobs"
@@ -207,8 +228,14 @@ export function CloudSettingsPage() {
                   {testing ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
                   {testing ? "Testing…" : "Test connection"}
                 </Button>
+                <Button variant="ghost" onClick={verifyAi} disabled={!cloudConfig.enabled || verifying}>
+                  {verifying ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
+                  {verifying ? "Verifying…" : "Verify live AI"}
+                </Button>
                 <Button variant="ghost" onClick={resetCloudConfig}>Reset</Button>
               </div>
+              {verifyProvenance && <AiSourceBadge provenance={verifyProvenance} className="mt-1" />}
+              {verifyError && <p className="text-xs text-red-600">Verify failed: {verifyError}</p>}
               {statusError && <p className="text-xs text-red-600">{statusError}</p>}
             </div>
           </SectionCard>

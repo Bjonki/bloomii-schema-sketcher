@@ -8,6 +8,8 @@ API call. Token limits from settings are enforced to control cost.
 
 from __future__ import annotations
 
+import time
+from dataclasses import dataclass
 from typing import Any
 
 from ..config import get_settings
@@ -18,6 +20,36 @@ try:  # openai is optional in local-first mode
     from openai import BadRequestError as _BadRequestError  # type: ignore
 except Exception:  # pragma: no cover - offline without the openai package
     _BadRequestError = Exception
+
+
+class LiveAiRequiredError(RuntimeError):
+    """Raised when requireLiveAi is set but a live model call is unavailable.
+
+    The caller must surface this as an explicit error rather than silently
+    returning deterministic fallback text.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+        self.reason = reason
+
+
+@dataclass
+class ChatOutcome:
+    """A completion plus honest provenance about how it was produced."""
+
+    text: str
+    live: bool
+    fallback_used: bool
+    fallback_reason: str | None
+    model: str | None
+    deployment: str | None
+    api_version: str | None
+    request_id: str | None
+    prompt_tokens: int
+    completion_tokens: int
+    total_tokens: int
+    latency_ms: int
 
 
 class OpenAIClient:
@@ -58,15 +90,49 @@ class OpenAIClient:
             return None
 
     def chat(self, system: str, user: str, *, max_tokens: int | None = None) -> str:
-        """Return an assistant completion, or a deterministic fallback offline."""
+        """Return an assistant completion (deterministic fallback offline)."""
+        return self.chat_detailed(system, user, max_tokens=max_tokens).text
+
+    def chat_detailed(
+        self,
+        system: str,
+        user: str,
+        *,
+        max_tokens: int | None = None,
+        require_live: bool = False,
+    ) -> ChatOutcome:
+        """Return a completion plus honest provenance.
+
+        Never silently reports a fallback as live: `live`/`fallback_used` reflect
+        what ACTUALLY happened. When `require_live` is set and the live call is
+        unavailable or fails, raise `LiveAiRequiredError` instead of degrading.
+        """
         client = self._get_client()
         cap = min(max_tokens or self.settings.max_tokens_per_request, self.settings.max_tokens_per_request)
-        if client is None:
-            return _fallback_chat(system, user)
+        deployment = self.settings.azure_openai_deployment
+        api_version = self.settings.azure_openai_api_version
+        started = time.perf_counter()
 
-        def _call() -> str:
+        def _elapsed() -> int:
+            return int((time.perf_counter() - started) * 1000)
+
+        if client is None:
+            reason = (
+                "Azure OpenAI not configured (AZURE_OPENAI_ENDPOINT/DEPLOYMENT unset "
+                "or managed-identity credential unavailable)."
+            )
+            if require_live:
+                raise LiveAiRequiredError(reason)
+            return ChatOutcome(
+                text=_fallback_chat(system, user), live=False, fallback_used=True,
+                fallback_reason=reason, model=None, deployment=deployment,
+                api_version=api_version, request_id=None, prompt_tokens=0,
+                completion_tokens=0, total_tokens=0, latency_ms=_elapsed(),
+            )
+
+        def _call() -> Any:
             base: dict[str, Any] = {
-                "model": self.settings.azure_openai_deployment,
+                "model": deployment,
                 "messages": [
                     {"role": "system", "content": system},
                     {"role": "user", "content": user},
@@ -75,16 +141,35 @@ class OpenAIClient:
             try:
                 # Modern models (gpt-5 family / reasoning) use
                 # max_completion_tokens and only support the default temperature.
-                resp = client.chat.completions.create(**base, max_completion_tokens=cap)
+                return client.chat.completions.create(**base, max_completion_tokens=cap)
             except (_BadRequestError, TypeError):
                 # Legacy models (e.g. gpt-4o) use max_tokens and allow temperature.
-                resp = client.chat.completions.create(**base, max_tokens=cap, temperature=0.2)
-            return resp.choices[0].message.content or ""
+                return client.chat.completions.create(**base, max_tokens=cap, temperature=0.2)
 
         try:
-            return with_retries(_call)
-        except Exception:
-            return _fallback_chat(system, user)
+            resp = with_retries(_call)
+            usage = getattr(resp, "usage", None)
+            text = (resp.choices[0].message.content or "") if getattr(resp, "choices", None) else ""
+            return ChatOutcome(
+                text=text, live=True, fallback_used=False, fallback_reason=None,
+                model=getattr(resp, "model", None) or deployment,
+                deployment=deployment, api_version=api_version,
+                request_id=getattr(resp, "id", None),
+                prompt_tokens=int(getattr(usage, "prompt_tokens", 0) or 0),
+                completion_tokens=int(getattr(usage, "completion_tokens", 0) or 0),
+                total_tokens=int(getattr(usage, "total_tokens", 0) or 0),
+                latency_ms=_elapsed(),
+            )
+        except Exception as exc:  # live call failed -> honest fallback
+            reason = f"Live model call failed: {type(exc).__name__}: {exc}"[:300]
+            if require_live:
+                raise LiveAiRequiredError(reason) from exc
+            return ChatOutcome(
+                text=_fallback_chat(system, user), live=False, fallback_used=True,
+                fallback_reason=reason, model=deployment, deployment=deployment,
+                api_version=api_version, request_id=None, prompt_tokens=0,
+                completion_tokens=0, total_tokens=0, latency_ms=_elapsed(),
+            )
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         client = self._get_client()

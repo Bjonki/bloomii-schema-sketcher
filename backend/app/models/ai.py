@@ -2,9 +2,47 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 from .common import AgentType, ContextScope, ResourceState, now_iso, gen_id
+
+
+# ---------------------------------------------------------------- provenance
+# Explicit, user-visible AI provenance so an answer can NEVER silently come from
+# a fallback / deterministic path while appearing to be live AI.
+AiProvider = Literal[
+    "azure_openai",       # live Azure OpenAI chat completion
+    "azure_openai_rag",   # live Azure OpenAI grounded by AI Search retrieval
+    "azure_foundry",      # live Azure AI Foundry Agent Service
+    "local_rule_based",   # deterministic in-app Copilot (frontend, no model)
+    "fallback",           # deterministic backend fallback (model unavailable)
+    "mock",               # explicit stub/mock provider
+    "unknown",
+]
+
+
+class AiProvenance(BaseModel):
+    """Where an AI answer actually came from. Attached to every AI response."""
+
+    provider: AiProvider = "unknown"
+    deploymentName: str | None = None
+    modelName: str | None = None
+    apiVersion: str | None = None
+    liveModelCall: bool = False
+    fallbackUsed: bool = False
+    fallbackReason: str | None = None
+    requestId: str | None = None
+    promptTokens: int = 0
+    completionTokens: int = 0
+    totalTokens: int = 0
+    latencyMs: int = 0
+    ragUsed: bool = False
+    searchUsed: bool = False
+    groundedSourcesCount: int = 0
+    auditEventId: str | None = None
+    createdAt: str = Field(default_factory=now_iso)
 
 
 # --------------------------------------------------------------------------- AI
@@ -15,6 +53,9 @@ class CloudAIRequest(BaseModel):
     contextScope: ContextScope = ContextScope.PROJECT
     artifactIds: list[str] = Field(default_factory=list)
     agentType: AgentType = AgentType.DESIGN_REVIEW
+    # When true, the backend refuses to answer with a deterministic fallback and
+    # returns an error instead of silently degrading.
+    requireLiveAi: bool = False
     options: dict = Field(default_factory=dict)
 
 
@@ -30,6 +71,7 @@ class RagQueryResult(BaseModel):
     citations: list[RagCitation] = Field(default_factory=list)
     jobId: str | None = None
     usedFallback: bool = False
+    aiProvenance: AiProvenance | None = None
 
 
 class AgentRunResult(BaseModel):
@@ -38,6 +80,7 @@ class AgentRunResult(BaseModel):
     findings: list[str] = Field(default_factory=list)
     citations: list[RagCitation] = Field(default_factory=list)
     jobId: str | None = None
+    aiProvenance: AiProvenance | None = None
 
 
 # ------------------------------------------------------------------------ audit

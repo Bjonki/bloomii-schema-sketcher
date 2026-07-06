@@ -13,6 +13,7 @@
 
 import type {
   AgentRunResult,
+  AiProvenance,
   AuditEvent,
   CloudAIRequest,
   CloudArtifact,
@@ -231,6 +232,11 @@ export class CloudClient {
 
   ragQuery(req: CloudAIRequest): Promise<CloudResult<RagQueryResult>> {
     return this.request<RagQueryResult>("POST", "/ai/rag/query", req);
+  }
+
+  /** Probe the live AI path and return honest provenance. */
+  verifyAi(requireLive = false): Promise<CloudResult<AiProvenance>> {
+    return this.request<AiProvenance>("GET", `/ai/verify?requireLive=${requireLive ? "true" : "false"}`);
   }
 
   runAgent(req: CloudAIRequest): Promise<CloudResult<AgentRunResult>> {

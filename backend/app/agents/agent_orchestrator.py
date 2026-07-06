@@ -24,6 +24,7 @@ from .agent_types import (
 from .foundry_provider import get_provider
 from .grounding import gather_grounding
 from .prompts import system_prompt
+from .provenance import provenance_from_chat
 from .tool_registry import ToolContext, ctx_get
 
 
@@ -64,7 +65,7 @@ def run_agent_orchestration(req: AgentRunRequest) -> AgentRun:
         "Write: (1) a short summary, (2) BLOCKERS, (3) WARNINGS, (4) SUGGESTED CHANGES. "
         "Cite sources as [n]. Label anything not evidenced as 'ASSUMPTION:'."
     )
-    chat = provider.chat(sys, user, max_tokens=settings.agent_max_output_tokens)
+    chat = provider.chat(sys, user, max_tokens=settings.agent_max_output_tokens, require_live=req.requireLiveAi)
 
     # 3) Deterministic analysis -> blockers/warnings + proposed actions.
     output, proposals = _analyze(req.agentType, ctx, chat.text)
@@ -82,6 +83,12 @@ def run_agent_orchestration(req: AgentRunRequest) -> AgentRun:
         retrievedChunks=len(ctx.sources),
         usedLiveModel=chat.used_live_model,
         note="Estimate only — actual usage billed by Azure." if chat.used_live_model else "Offline deterministic run — no billable tokens.",
+    )
+    run.aiProvenance = provenance_from_chat(
+        chat,
+        rag_used=True,
+        search_used=settings.search_configured,
+        grounded_count=len(ctx.sources),
     )
     run.status = AgentStatus.NEEDS_REVIEW if proposals else AgentStatus.SUCCEEDED
     run.completedAt = now_iso()

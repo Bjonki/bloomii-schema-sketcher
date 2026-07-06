@@ -3,6 +3,9 @@ import { Send, User, Bot, FileDown, Copy, AlertTriangle } from "lucide-react";
 import { Badge, Button } from "@/components/ui";
 import { CONFIDENCE_TONE, INTENT_LABEL, type CopilotActionCard as ActionCard, type CopilotAnswer, type CopilotQuestion } from "@/lib/copilot2";
 import { CopilotActionCard } from "./CopilotActionCard";
+import { AiSourceBadge, localRuleBasedProvenance } from "@/components/common/AiSourceBadge";
+
+const LOCAL_PROVENANCE = localRuleBasedProvenance();
 
 export interface ChatMessage {
   question: CopilotQuestion;
@@ -58,6 +61,7 @@ export function CopilotChat({
                   <Bot size={14} className="text-greenhouse-600" />
                   <Badge tone="slate">{INTENT_LABEL[m.answer.intent]}</Badge>
                   <Badge tone={CONFIDENCE_TONE[m.answer.confidence]}>{m.answer.confidence} confidence</Badge>
+                  <AiSourceBadge provenance={LOCAL_PROVENANCE} />
                 </div>
                 <div>{renderAnswer(m.answer.answer)}</div>
                 {m.answer.warnings.length > 0 && (

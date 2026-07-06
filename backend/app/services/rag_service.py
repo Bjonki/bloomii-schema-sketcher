@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from ..azure import get_openai_client, get_search_index
 from ..config import get_settings
-from ..models import CloudProject, RagCitation, RagQueryResult
+from ..models import AiProvenance, CloudProject, RagCitation, RagQueryResult
 
 _SYSTEM = (
     "You are a hardware engineering assistant for the Bloomii greenhouse sensor "
@@ -30,7 +30,7 @@ class RagService:
         top = self.settings.rag_max_context_chunks
         return self.search.search(project.searchIndexName, query, top)
 
-    def query(self, project: CloudProject, query: str) -> RagQueryResult:
+    def query(self, project: CloudProject, query: str, *, require_live: bool = False) -> RagQueryResult:
         chunks = self.retrieve(project, query)
         citations = [
             RagCitation(
@@ -41,8 +41,11 @@ class RagService:
             )
             for c in chunks
         ]
+        search_used = self.search.configured
 
         if not chunks:
+            # No sources to ground on — this is a deterministic "no data" reply,
+            # NOT a fallback masquerading as AI (provenance says so explicitly).
             return RagQueryResult(
                 answer=(
                     "No indexed artifacts matched this query. Upload and ingest "
@@ -50,6 +53,15 @@ class RagService:
                 ),
                 citations=[],
                 usedFallback=not self.openai.configured,
+                aiProvenance=AiProvenance(
+                    provider="unknown",
+                    liveModelCall=False,
+                    fallbackUsed=False,
+                    fallbackReason="No indexed sources matched; no model call was made.",
+                    ragUsed=True,
+                    searchUsed=search_used,
+                    groundedSourcesCount=0,
+                ),
             )
 
         context = "\n\n".join(
@@ -57,11 +69,28 @@ class RagService:
             for i, c in enumerate(chunks)
         )
         user = f"Question: {query}\n\nContext:\n{context}"
-        answer = self.openai.chat(_SYSTEM, user)
+        outcome = self.openai.chat_detailed(_SYSTEM, user, require_live=require_live)
         return RagQueryResult(
-            answer=answer,
+            answer=outcome.text,
             citations=citations,
-            usedFallback=not self.openai.configured,
+            usedFallback=outcome.fallback_used,
+            aiProvenance=AiProvenance(
+                provider="azure_openai_rag" if outcome.live else "fallback",
+                deploymentName=outcome.deployment,
+                modelName=outcome.model,
+                apiVersion=outcome.api_version,
+                liveModelCall=outcome.live,
+                fallbackUsed=outcome.fallback_used,
+                fallbackReason=outcome.fallback_reason,
+                requestId=outcome.request_id,
+                promptTokens=outcome.prompt_tokens,
+                completionTokens=outcome.completion_tokens,
+                totalTokens=outcome.total_tokens,
+                latencyMs=outcome.latency_ms,
+                ragUsed=True,
+                searchUsed=search_used,
+                groundedSourcesCount=len(chunks),
+            ),
         )
 
 

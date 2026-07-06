@@ -11,7 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..azure import get_openai_client
-from ..models import AgentRunResult, AgentType, CloudAIRequest, CloudProject, RagCitation
+from ..models import AgentRunResult, AgentType, AiProvenance, CloudAIRequest, CloudProject, RagCitation
 from ..services import get_rag_service
 
 _SCOPE_GUARD = (
@@ -57,13 +57,30 @@ class HardwareAgent:
             "Return a concise summary followed by a bulleted list of specific, "
             "actionable findings prefixed with 'FINDING:'."
         )
-        text = self.openai.chat(system, user)
-        summary, findings = _split_findings(text)
+        outcome = self.openai.chat_detailed(system, user, require_live=req.requireLiveAi)
+        summary, findings = _split_findings(outcome.text)
         return AgentRunResult(
             agentType=self.spec.agent_type,
             summary=summary,
             findings=findings,
             citations=citations,
+            aiProvenance=AiProvenance(
+                provider="azure_openai" if outcome.live else "fallback",
+                deploymentName=outcome.deployment,
+                modelName=outcome.model,
+                apiVersion=outcome.api_version,
+                liveModelCall=outcome.live,
+                fallbackUsed=outcome.fallback_used,
+                fallbackReason=outcome.fallback_reason,
+                requestId=outcome.request_id,
+                promptTokens=outcome.prompt_tokens,
+                completionTokens=outcome.completion_tokens,
+                totalTokens=outcome.total_tokens,
+                latencyMs=outcome.latency_ms,
+                ragUsed=bool(chunks),
+                searchUsed=self.rag.search.configured,
+                groundedSourcesCount=len(chunks),
+            ),
         )
 
 

@@ -48,13 +48,23 @@ try {
     az acr build --registry $acr --image "${ImageName}:${ImageTag}" --file backend/Dockerfile backend
     if ($LASTEXITCODE -ne 0) { throw "Image build failed." }
 
-    Write-Step "Rolling container apps onto the real image (port 8000)"
+    # Resolve the freshly-built manifest digest and deploy by digest. Rolling a
+    # container app onto an unchanged tag (e.g. :latest) is a no-op — Container
+    # Apps keeps the old revision. Pinning to the immutable @sha256 digest forces
+    # a new revision every build so provenance/code changes actually go live.
+    Write-Step "Resolving image digest for ${ImageName}:${ImageTag}"
+    $digest = az acr repository show -n $acr --image "${ImageName}:${ImageTag}" --query "digest" -o tsv
+    if (-not $digest) { throw "Could not resolve image digest after build." }
+    $imageRef = "$loginServer/${ImageName}@$digest"
+    Write-Host "    Digest: $digest"
+
+    Write-Step "Rolling container apps onto the real image by digest (port 8000)"
     az deployment group create `
         --name $DeploymentName `
         --resource-group $ResourceGroup `
         --template-file $TemplateFile `
         --parameters "@$ParametersFile" `
-        --parameters apiImage=$image workerImage=$image apiTargetPort=8000 `
+        --parameters apiImage=$imageRef workerImage=$imageRef apiTargetPort=8000 `
         --query "properties.provisioningState" -o tsv
     if ($LASTEXITCODE -ne 0) { throw "Container app rollout failed." }
 

@@ -20,6 +20,7 @@ from ..agents import (
 from ..agents.agent_types import AGENT_LABELS, ActionDecision
 from ..agents.tool_registry import TOOL_SPECS
 from ..auth import Principal, get_principal
+from ..azure.openai_client import LiveAiRequiredError
 from ..services import get_audit_service, get_project_service
 
 router = APIRouter()
@@ -55,8 +56,10 @@ def run(req: AgentRunRequest, principal: Principal = Depends(get_principal)) -> 
         agent_run = run_agent_orchestration(req)
     except DailyLimitExceeded as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
+    except LiveAiRequiredError as exc:
+        raise HTTPException(status_code=502, detail=f"Live AI required but unavailable: {exc.reason}") from exc
 
-    get_audit_service().record(
+    event = get_audit_service().record(
         actor=principal.id,
         action="agent.run",
         resource_type="agent_run",
@@ -74,6 +77,8 @@ def run(req: AgentRunRequest, principal: Principal = Depends(get_principal)) -> 
             "usedLiveModel": agent_run.costEstimate.usedLiveModel,
         },
     )
+    if agent_run.aiProvenance is not None:
+        agent_run.aiProvenance.auditEventId = event.id
     return agent_run
 
 

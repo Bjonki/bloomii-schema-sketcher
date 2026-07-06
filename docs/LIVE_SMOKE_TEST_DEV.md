@@ -20,6 +20,8 @@
 | 10 | AI agent (gpt-5-nano) | `POST /ai/agents/run` (design_review) | ✅ genuine non-fallback answer returned |
 | 11 | Audit trail | `GET /audit/events?projectId=…` | ✅ 5 events (sync, upload, ai.rag.query, ai.agents.run ×2) |
 | 12 | MCP status | `/cloud/status` → mcp | ✅ `ok · policy-gated · read-only` (no external write tools invoked) |
+| 13 | Live AI verification | `GET /ai/verify` | ✅ `liveModelCall:true`, `provider:azure_openai`, `gpt-5-nano-2025-08-07`, real `chatcmpl-…` id, 29 tokens |
+| 14 | Agent provenance | `POST /ai/agents/run` (`requireLiveAi:true`) | ✅ `aiProvenance.liveModelCall:true`, real requestId + token counts + `auditEventId` |
 
 ### `/cloud/status` components
 
@@ -45,6 +47,22 @@ mcp                    ok   policy-gated · read-only
 - **Azure OpenAI:** the `design_review` agent returned a coherent, context-specific
   answer with **no `[Local fallback]` marker** (the offline path emits that marker),
   indicating `gpt-5-nano` was invoked.
+
+## AI provenance / trust layer verified
+
+The app now proves — rather than asserts — that a live model answered:
+
+- `GET /ai/verify` returned honest provenance from a real probe call:
+  `provider:azure_openai`, `liveModelCall:true`, `fallbackUsed:false`,
+  `modelName:gpt-5-nano-2025-08-07`, `requestId:chatcmpl-Dycgfn…`, `totalTokens:29`,
+  `latencyMs:~5300`, plus an `auditEventId`.
+- `POST /ai/agents/run` with `requireLiveAi:true` (`design_review`) returned
+  `aiProvenance.liveModelCall:true` with a real `chatcmpl-…` requestId, token counts
+  (175 / 4000 / 4175) and an `auditEventId`. With `requireLiveAi` set, the API returns
+  **502** rather than a disguised fallback if the live call cannot be made.
+- The frontend renders an **AI Source** badge (green live / amber fallback / gray local)
+  on every AI answer, and Cloud Settings exposes a **Require live AI** toggle plus a
+  **Verify live AI** button that calls `/ai/verify`.
 
 ## Cost-impacting tests performed
 

@@ -13,6 +13,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from ..models import AiProvenance
+
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
@@ -144,6 +146,7 @@ class AgentRun(BaseModel):
     status: AgentStatus = AgentStatus.QUEUED
     costEstimate: CostEstimate = Field(default_factory=CostEstimate)
     provider: str = "azure_openai"
+    aiProvenance: AiProvenance | None = None
     createdAt: str = Field(default_factory=now_iso)
     completedAt: str | None = None
 
@@ -159,6 +162,8 @@ class AgentRunRequest(BaseModel):
     # mechanical / sensor status, traceability gaps, expert feedback, pilot pack,
     # design-rule results, knowledge-graph summary). The backend never mutates it.
     projectContext: dict = Field(default_factory=dict)
+    # Refuse to answer with deterministic fallback; return an error instead.
+    requireLiveAi: bool = False
     options: dict = Field(default_factory=dict)
 
 

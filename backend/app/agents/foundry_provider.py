@@ -46,11 +46,13 @@ class FoundryProvider:
         except Exception:
             return None
 
-    def chat(self, system: str, user: str, max_tokens: int | None = None) -> ChatResult:
+    def chat(
+        self, system: str, user: str, max_tokens: int | None = None, require_live: bool = False
+    ) -> ChatResult:
         client = self._client()
         if client is None or not self.settings.azure_foundry_agent_id:
             # Fall back to custom orchestration over Azure OpenAI.
-            return self._fallback.chat(system, user, max_tokens)
+            return self._fallback.chat(system, user, max_tokens, require_live=require_live)
         try:
             thread = client.threads.create()
             client.messages.create(thread_id=thread.id, role="user", content=f"{system}\n\n{user}")
@@ -66,9 +68,12 @@ class FoundryProvider:
                 model=f"foundry:{self.settings.azure_foundry_agent_id}",
                 prompt_tokens_estimate=estimate_tokens(system) + estimate_tokens(user),
                 completion_tokens_estimate=estimate_tokens(text),
+                provider="azure_foundry",
+                deployment=self.settings.azure_foundry_agent_id,
+                fallback_used=False,
             )
         except Exception:
-            return self._fallback.chat(system, user, max_tokens)
+            return self._fallback.chat(system, user, max_tokens, require_live=require_live)
 
 
 def _extract_text(messages) -> str:  # noqa: ANN001

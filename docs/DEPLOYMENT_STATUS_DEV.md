@@ -58,6 +58,34 @@ Both tiers are deployed to Azure and passing end-to-end smoke tests.
 - **DB wiring:** added a durable `PostgresRepository` (JSONB) so data survives restarts (was in-memory only).
 - **Blob container names:** sanitized `proj-<id>` (underscores → hyphens) to satisfy Azure container naming.
 - **Frontend default backend URL:** build-time `VITE_BLOOMII_API_URL`; user Cloud Settings override preserved.
+- **AI provenance / trust layer:** every AI answer now carries honest provenance and the app cannot silently pass off local/fallback output as live AI (see below).
+- **Image rollout by digest:** `deploy-app-dev.ps1` now deploys the freshly-built image by immutable `@sha256` digest. Rolling onto an unchanged `:latest` tag is a no-op in Container Apps (keeps the old revision) — pinning the digest guarantees a new revision every build.
+
+## AI provenance / trust layer
+
+**Goal:** make it impossible for the app to silently answer with local fallback / mock /
+deterministic logic while appearing to use real AI.
+
+- **Honest capture, not config-guessing.** `OpenAIClient.chat_detailed()` records whether a
+  live Azure OpenAI call *actually* happened (real `resp.id`, real `resp.usage` tokens,
+  measured latency) vs. whether the deterministic fallback was used and *why*. Previously the
+  "used live model" flag was inferred from config presence and a bare string was returned,
+  silently substituting fallback on any exception.
+- **Provenance on every response.** RAG results and agent runs carry an `aiProvenance` object
+  (`provider`, `modelName`, `deploymentName`, `apiVersion`, `liveModelCall`, `fallbackUsed`,
+  `fallbackReason`, `requestId`, token counts, `latencyMs`, `ragUsed`/`searchUsed`,
+  `groundedSourcesCount`, `auditEventId`).
+- **Live verification endpoint.** `GET /ai/verify` runs a tiny live probe and returns the same
+  provenance shape. `GET /ai/verify?requireLive=true` returns **502** (instead of a fallback
+  record) when the live call is not genuinely working.
+- **`requireLiveAi` option.** RAG/agent requests accept `requireLiveAi` — when set and the live
+  call is unavailable/fails, the API returns **502** rather than a disguised fallback answer.
+- **Frontend "AI Source" badge.** Every AI answer surface (cloud agent results, local Copilot
+  chat) shows a green (live) / amber (fallback) / gray (local) badge, expandable to the full
+  provenance. Cloud Settings adds a **Require live AI** toggle and a **Verify live AI** button.
+- **Verified live (2026-07-06):** `GET /ai/verify` → `liveModelCall:true`,
+  `provider:azure_openai`, `modelName:gpt-5-nano-2025-08-07`, real `chatcmpl-…` requestId,
+  29 tokens; `design_review` agent with `requireLiveAi:true` → `liveModelCall:true`.
 
 ## Known limitations
 

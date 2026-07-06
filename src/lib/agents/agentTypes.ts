@@ -6,6 +6,8 @@
  * PROPOSED actions the user approves. Hardware engineering scope only.
  */
 
+import type { AiProvenance } from "@/lib/cloud";
+
 export type AgentType =
   | "hardware_design_reviewer"
   | "component_datasheet_analyst"
@@ -111,6 +113,7 @@ export interface AgentRun {
   status: AgentStatus;
   costEstimate: CostEstimate;
   provider: string;
+  aiProvenance?: AiProvenance | null;
   createdAt: string;
   completedAt: string | null;
 }
@@ -122,6 +125,7 @@ export interface AgentRunRequest {
   input: string;
   groundingScope: GroundingScope;
   projectContext: Record<string, unknown>;
+  requireLiveAi?: boolean;
   options: Record<string, unknown>;
 }
 

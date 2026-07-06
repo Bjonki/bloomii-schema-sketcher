@@ -2,6 +2,7 @@ import { AlertOctagon, AlertTriangle, Lightbulb, HelpCircle, FileText, Wrench, C
 import { Card, SectionCard, Badge } from "@/components/ui";
 import type { AgentRun, ProposedAction } from "@/lib/agents";
 import { AgentActionReview } from "./AgentActionReview";
+import { AiSourceBadge } from "@/components/common/AiSourceBadge";
 
 function List({ items, icon: Icon, tone, title }: { items: string[]; icon: typeof AlertOctagon; tone: string; title: string }) {
   if (items.length === 0) return null;
@@ -50,8 +51,7 @@ export function AgentResultView({
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <Badge tone={run.status === "needs_review" ? "amber" : "green"}>{run.status.replace("_", " ")}</Badge>
-            <Badge tone="slate">{run.provider}</Badge>
-            {!c.usedLiveModel && <Badge tone="slate">offline</Badge>}
+            <AiSourceBadge provenance={run.aiProvenance} />
           </div>
         }
       >

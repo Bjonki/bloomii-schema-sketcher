@@ -22,6 +22,8 @@ from .project import (
 )
 from .ai import (
     AgentRunResult,
+    AiProvenance,
+    AiProvider,
     AuditEvent,
     CloudAIRequest,
     CloudComponentStatus,
@@ -37,6 +39,8 @@ from .ai import (
 
 __all__ = [
     "AgentType",
+    "AiProvenance",
+    "AiProvider",
     "ArtifactType",
     "ContextScope",
     "IndexedStatus",

@@ -134,6 +134,7 @@ export function AgentRunsPage() {
         input,
         groundingScope: scope,
         projectContext: buildContext(pastedFeedback),
+        requireLiveAi: cloudConfig.requireLiveAi,
         options: {},
       });
       if (res.ok) {
@@ -144,7 +145,7 @@ export function AgentRunsPage() {
       }
       setLoading(false);
     },
-    [client, project.id, project.revision, buildContext, cloudConfig.costWarningEnabled, refreshHistory],
+    [client, project.id, project.revision, buildContext, cloudConfig.costWarningEnabled, cloudConfig.requireLiveAi, refreshHistory],
   );
 
   // ---- Convert an APPROVED proposal into a local project object -------------

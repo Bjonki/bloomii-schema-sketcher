@@ -124,6 +124,7 @@ export interface CloudAIRequest {
   contextScope: CloudContextScope;
   artifactIds: string[];
   agentType: CloudAgentType;
+  requireLiveAi?: boolean;
   options: Record<string, unknown>;
 }
 
@@ -134,11 +135,45 @@ export interface RagCitation {
   score: number;
 }
 
+// ---------------------------------------------------------------------------
+// AI provenance — where an answer actually came from (never silently faked).
+// ---------------------------------------------------------------------------
+
+export type AiProvider =
+  | "azure_openai"
+  | "azure_openai_rag"
+  | "azure_foundry"
+  | "local_rule_based"
+  | "fallback"
+  | "mock"
+  | "unknown";
+
+export interface AiProvenance {
+  provider: AiProvider;
+  deploymentName: string | null;
+  modelName: string | null;
+  apiVersion: string | null;
+  liveModelCall: boolean;
+  fallbackUsed: boolean;
+  fallbackReason: string | null;
+  requestId: string | null;
+  promptTokens: number;
+  completionTokens: number;
+  totalTokens: number;
+  latencyMs: number;
+  ragUsed: boolean;
+  searchUsed: boolean;
+  groundedSourcesCount: number;
+  auditEventId: string | null;
+  createdAt: string;
+}
+
 export interface RagQueryResult {
   answer: string;
   citations: RagCitation[];
   jobId: string | null;
   usedFallback: boolean;
+  aiProvenance?: AiProvenance | null;
 }
 
 export interface AgentRunResult {
@@ -147,6 +182,7 @@ export interface AgentRunResult {
   findings: string[];
   citations: RagCitation[];
   jobId: string | null;
+  aiProvenance?: AiProvenance | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -232,6 +268,8 @@ export interface CloudConfig {
   ownerId: string;
   /** Show a cost warning before submitting paid AI/ingestion jobs. */
   costWarningEnabled: boolean;
+  /** Refuse silent fallback: require a live Azure model call for AI answers. */
+  requireLiveAi: boolean;
   /** Client-side guardrails (mirrored/enforced again on the backend). */
   maxUploadMb: number;
   /** Automatically poll running jobs while the monitor is open. */
@@ -252,6 +290,7 @@ export const DEFAULT_CLOUD_CONFIG: CloudConfig = {
   backendUrl: ENV_API_URL,
   ownerId: "local-owner",
   costWarningEnabled: true,
+  requireLiveAi: false,
   maxUploadMb: 25,
   autoPollJobs: true,
 };
