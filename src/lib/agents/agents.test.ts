@@ -84,3 +84,71 @@ describe("AgentClient", () => {
     expect(path).toContain("/agents/runs/run_1/actions/act_1/approve");
   });
 });
+
+describe("AgentClient.ask (primary assistant)", () => {
+  it("posts to /agents/ask and parses a routed hardware answer", async () => {
+    let path = "";
+    const fetchImpl = (async (url: string) => {
+      path = url;
+      return new Response(
+        JSON.stringify({
+          answer: "Direct answer first. Then why it matters.",
+          intent: {
+            intent: "hardware_readiness",
+            confidence: 0.8,
+            reason: "readiness",
+            recommendedAgent: "hardware_design_reviewer",
+            requiresRetrieval: true,
+            requiresLiveAi: true,
+            allowProjectActions: true,
+            responseMode: "specialist_review",
+          },
+          aiProvenance: { provider: "azure_openai", liveModelCall: true, fallbackUsed: false, promptTokens: 1, completionTokens: 1, totalTokens: 2, latencyMs: 5, ragUsed: true, searchUsed: true, groundedSourcesCount: 0 },
+          retrievalProvenance: { searchUsed: true, groundedSourcesCount: 0, sources: [] },
+          findings: ["4 critical PCB constraint(s) open before PCB prep."],
+          proposedActions: [{ id: "act_1", actionType: "create_test_case", title: "Add test", description: "", targetModule: "test_plan", targetIds: [], confidence: "medium", requiresUserApproval: true, rationale: "", sourceCitations: [], status: "proposed", payload: {} }],
+          suggestedNextPrompts: ["What should I do next?"],
+          scopeGuarded: false,
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      );
+    }) as unknown as typeof fetch;
+    const client = new AgentClient({ config: cfg({ enabled: true, backendUrl: "https://api.example.com" }), fetchImpl });
+    const res = await client.ask({ projectId: "cp_1", revisionId: "0.1", message: "Are we ready for PCB prep?" });
+    expect(path).toContain("/agents/ask");
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      // answerSummary present (rendered above findings by the component) + provenance present for the AiSourceBadge.
+      expect(res.value.answer.length).toBeGreaterThan(0);
+      expect(res.value.aiProvenance?.liveModelCall).toBe(true);
+      expect(res.value.findings.some((f) => f.includes("PCB constraint"))).toBe(true);
+      expect(res.value.intent.recommendedAgent).toBe("hardware_design_reviewer");
+      expect(res.value.scopeGuarded).toBe(false);
+    }
+  });
+
+  it("parses an out-of-scope scope-guard answer with no findings or actions", async () => {
+    const client = new AgentClient({
+      config: cfg({ enabled: true, backendUrl: "https://api.example.com" }),
+      fetchImpl: fakeFetch(200, {
+        answer: "I'm focused on Bloomii hardware and greenhouse product work…",
+        intent: { intent: "out_of_scope", confidence: 0.85, reason: "oos", recommendedAgent: null, requiresRetrieval: false, requiresLiveAi: false, allowProjectActions: false, responseMode: "scope_guard" },
+        aiProvenance: { provider: "unknown", liveModelCall: false, fallbackUsed: false, promptTokens: 0, completionTokens: 0, totalTokens: 0, latencyMs: 0, ragUsed: false, searchUsed: false, groundedSourcesCount: 0 },
+        retrievalProvenance: null,
+        findings: [],
+        proposedActions: [],
+        suggestedNextPrompts: ["What should I do next?"],
+        scopeGuarded: true,
+      }),
+    });
+    const res = await client.ask({ projectId: "cp_1", revisionId: "0.1", message: "Give me a pancake recipe?" });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.scopeGuarded).toBe(true);
+      expect(res.value.findings).toHaveLength(0);
+      expect(res.value.proposedActions).toHaveLength(0);
+      expect(res.value.intent.recommendedAgent).toBeNull();
+      expect(res.value.aiProvenance?.liveModelCall).toBe(false);
+    }
+  });
+});

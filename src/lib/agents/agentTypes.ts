@@ -134,6 +134,84 @@ export interface AgentCatalog {
   tools: { name: string; description: string; kind: string }[];
 }
 
+// --- Primary conversational assistant (/agents/ask) ------------------------
+
+export type IntentCategory =
+  | "hardware_readiness"
+  | "pcb_constraints"
+  | "component_or_datasheet"
+  | "fmea_or_risk"
+  | "test_plan"
+  | "expert_feedback"
+  | "manufacturing_or_pilot"
+  | "project_guidance"
+  | "bloomii_product_strategy"
+  | "plant_care_greenhouse_guidance"
+  | "app_usage_help"
+  | "out_of_scope"
+  | "ambiguous";
+
+export type ResponseMode =
+  | "conversational"
+  | "specialist_review"
+  | "proposal"
+  | "clarification"
+  | "scope_guard";
+
+export interface IntentClassification {
+  intent: IntentCategory;
+  confidence: number;
+  reason: string;
+  recommendedAgent: AgentType | null;
+  requiresRetrieval: boolean;
+  requiresLiveAi: boolean;
+  allowProjectActions: boolean;
+  responseMode: ResponseMode;
+}
+
+export interface RetrievalProvenance {
+  searchUsed: boolean;
+  groundedSourcesCount: number;
+  sources: string[];
+}
+
+export interface AskRequest {
+  projectId: string;
+  revisionId?: string;
+  message: string;
+  requireLiveAi?: boolean;
+  requireGrounding?: boolean;
+  mode?: string;
+  projectContext?: Record<string, unknown>;
+}
+
+export interface AskResponse {
+  answer: string;
+  intent: IntentClassification;
+  aiProvenance?: AiProvenance | null;
+  retrievalProvenance?: RetrievalProvenance | null;
+  findings: string[];
+  proposedActions: ProposedAction[];
+  suggestedNextPrompts: string[];
+  scopeGuarded: boolean;
+}
+
+export const INTENT_LABELS: Record<IntentCategory, string> = {
+  hardware_readiness: "Hardware readiness",
+  pcb_constraints: "PCB constraints",
+  component_or_datasheet: "Component / datasheet",
+  fmea_or_risk: "FMEA / risk",
+  test_plan: "Test plan",
+  expert_feedback: "Expert feedback",
+  manufacturing_or_pilot: "Manufacturing / pilot",
+  project_guidance: "Project guidance",
+  bloomii_product_strategy: "Bloomii product",
+  plant_care_greenhouse_guidance: "Greenhouse plant-care",
+  app_usage_help: "App help",
+  out_of_scope: "Out of scope",
+  ambiguous: "Needs clarification",
+};
+
 export const AGENT_LABELS: Record<AgentType, string> = {
   hardware_design_reviewer: "Hardware Design Reviewer",
   component_datasheet_analyst: "Component / Datasheet Analyst",

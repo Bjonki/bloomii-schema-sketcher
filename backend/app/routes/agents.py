@@ -18,6 +18,8 @@ from ..agents import (
     run_agent_orchestration,
 )
 from ..agents.agent_types import AGENT_LABELS, ActionDecision
+from ..agents.intent_router import run_ask
+from ..agents.intent_types import AskRequest, AskResponse
 from ..agents.tool_registry import TOOL_SPECS
 from ..auth import Principal, get_principal
 from ..azure.openai_client import LiveAiRequiredError
@@ -80,6 +82,42 @@ def run(req: AgentRunRequest, principal: Principal = Depends(get_principal)) -> 
     if agent_run.aiProvenance is not None:
         agent_run.aiProvenance.auditEventId = event.id
     return agent_run
+
+
+@router.post("/agents/ask", response_model=AskResponse)
+def ask(req: AskRequest, principal: Principal = Depends(get_principal)) -> AskResponse:
+    """Primary conversational assistant.
+
+    Classifies intent, scope-guards out-of-scope requests (no hardware tools, no
+    findings, no proposals), routes hardware/product questions to the right
+    specialist capability, and answers in Bloomii's grounded voice. Proposals stay
+    proposals — nothing here mutates project state.
+    """
+    _require_project(req.projectId)
+    try:
+        result = run_ask(req)
+    except LiveAiRequiredError as exc:
+        raise HTTPException(status_code=502, detail=f"Live AI required but unavailable: {exc.reason}") from exc
+
+    event = get_audit_service().record(
+        actor=principal.id,
+        action="agent.ask",
+        resource_type="ai_request",
+        project_id=req.projectId,
+        outcome="blocked" if result.scopeGuarded else "allowed",
+        detail={
+            "intent": result.intent.intent.value,
+            "responseMode": result.intent.responseMode.value,
+            "recommendedAgent": result.intent.recommendedAgent.value if result.intent.recommendedAgent else None,
+            "scopeGuarded": result.scopeGuarded,
+            "provider": result.aiProvenance.provider if result.aiProvenance else None,
+            "liveModelCall": result.aiProvenance.liveModelCall if result.aiProvenance else False,
+            "proposedActions": [a.title for a in result.proposedActions],
+        },
+    )
+    if result.aiProvenance is not None:
+        result.aiProvenance.auditEventId = event.id
+    return result
 
 
 @router.get("/agents/runs", response_model=list[AgentRun])

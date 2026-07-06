@@ -114,3 +114,22 @@ New default landing surface that makes the live Hardware AI Agent the front door
 - Knowledge freshness has no true "last ingest" signal yet; the chip honestly shows
   the AI Search component state ("search online") or "not verified yet" rather than a
   freshness claim (deferred to a later epic).
+
+## Agent Intent Router + `/agents/ask` (2026-07-06)
+
+Primary conversational assistant that classifies intent, scope-guards, and routes.
+
+| # | Test | Action | Result |
+|---|---|---|---|
+| AR.1 | Out-of-scope guard | `POST /agents/ask` "Give me a pancake recipe?" | ✅ `intent=out_of_scope`, `scopeGuarded=true`, 0 findings, 0 actions, `provider=unknown`, `liveModelCall=false` — warm scope guard, no PCB blockers |
+| AR.2 | Hardware readiness routing | `POST /agents/ask` "Are we ready for PCB prep?" (`pcbConstraints.criticalCount=4`) | ✅ `intent=hardware_readiness`, `mode=specialist_review`, `live=true`, finding "4 critical PCB constraint(s) open before PCB prep." |
+| AR.3 | Conversational explanation | `POST /agents/ask` "Explain why soil probe ADC protection matters." | ✅ `intent=component_or_datasheet`, `mode=conversational`, `live=true`, 2360-char answer in "Direct answer / Why it matters / …" form; `retrievalProvenance` present |
+| AR.4 | `requireLiveAi` guard | `/agents/ask` with `requireLiveAi=true` offline | ✅ 502 (never a silent fallback) — verified by unit test |
+| AR.5 | Backend tests | `pytest tests/test_intent_router.py` | ✅ 10 passed (95 backend total) |
+| AR.6 | Frontend contract tests | `ask()` parse (routed + scope-guard) | ✅ 2 passed (397 frontend total) |
+
+**Fix during smoke:** gpt-5-nano is a reasoning model; the initial conversational
+answer came back empty (completion=1200, all reasoning tokens). Raised the ask
+answer budget to `max_tokens_per_request` (4000) + added an empty-answer guard →
+re-verified non-empty (2360 chars, completion 3627). Backend redeployed by digest
+(revision `0000007`).

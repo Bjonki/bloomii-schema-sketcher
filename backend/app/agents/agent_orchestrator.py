@@ -302,3 +302,15 @@ def _analyze(agent_type: AgentType, ctx: ToolContext, narrative: str) -> tuple[A
             confidence="low",
         ))
     return out, proposals
+
+
+def analyze_context(
+    agent_type: AgentType, ctx: ToolContext, narrative: str
+) -> tuple[AgentOutput, list[ProposedAction]]:
+    """Public wrapper around the deterministic analyzer.
+
+    Lets the primary assistant (/agents/ask) reuse the same grounded blocker /
+    warning / proposal derivation the specialist orchestrator uses, without
+    duplicating logic.
+    """
+    return _analyze(agent_type, ctx, narrative)

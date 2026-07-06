@@ -12,13 +12,19 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useProjectStore } from "@/store/useProjectStore";
-import { AgentClient, type AgentRun, type AgentType, type GroundingScope } from "@/lib/agents";
+import { AgentClient, type AgentRun, type AgentType, type AskResponse, type GroundingScope } from "@/lib/agents";
 import { buildAgentProjectContext } from "@/lib/agents/projectContext";
 import { CloudClient } from "@/lib/cloud";
 
 export interface LiveAgentRunResult {
   ok: boolean;
   run?: AgentRun;
+  error?: string;
+}
+
+export interface LiveAgentAskResult {
+  ok: boolean;
+  response?: AskResponse;
   error?: string;
 }
 
@@ -36,6 +42,8 @@ export interface UseLiveAgent {
   ensureSynced: () => Promise<string | null>;
   /** Run the live agent with a free-text intent. */
   run: (input: string, agentType: AgentType, scope?: GroundingScope) => Promise<LiveAgentRunResult>;
+  /** Ask the primary conversational assistant (intent-routed). */
+  ask: (message: string) => Promise<LiveAgentAskResult>;
 }
 
 export function useLiveAgent(): UseLiveAgent {
@@ -138,6 +146,57 @@ export function useLiveAgent(): UseLiveAgent {
     ],
   );
 
+  const ask = useCallback(
+    async (message: string): Promise<LiveAgentAskResult> => {
+      if (!enabled) {
+        return { ok: false, error: "Cloud is off — enable cloud in Settings to ask the live Bloomii agent." };
+      }
+      setLoading(true);
+      try {
+        const cid = await ensureSynced();
+        if (!cid) return { ok: false, error: "Could not sync this project to the cloud backend." };
+        const res = await client.ask({
+          projectId: cid,
+          revisionId: project.revision,
+          message,
+          requireLiveAi: cloudConfig.requireLiveAi,
+          mode: "auto",
+          projectContext: buildAgentProjectContext({
+            revisions,
+            currentRevisionId,
+            fmeaItems,
+            pcbConstraints,
+            componentMappings,
+            expertFeedbackItems,
+            pilotPack,
+            traceabilityRequirements,
+            testPlan,
+          }),
+        });
+        if (!res.ok) return { ok: false, error: res.error.message };
+        return { ok: true, response: res.value };
+      } finally {
+        setLoading(false);
+      }
+    },
+    [
+      enabled,
+      ensureSynced,
+      client,
+      project.revision,
+      cloudConfig.requireLiveAi,
+      revisions,
+      currentRevisionId,
+      fmeaItems,
+      pcbConstraints,
+      componentMappings,
+      expertFeedbackItems,
+      pilotPack,
+      traceabilityRequirements,
+      testPlan,
+    ],
+  );
+
   return {
     enabled,
     cloudEnabled: cloudConfig.enabled,
@@ -146,5 +205,6 @@ export function useLiveAgent(): UseLiveAgent {
     history,
     ensureSynced,
     run,
+    ask,
   };
 }

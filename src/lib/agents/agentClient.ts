@@ -7,7 +7,7 @@
  */
 
 import type { CloudConfig, CloudError, CloudResult, TokenProvider } from "@/lib/cloud";
-import type { AgentCatalog, AgentRun, AgentRunRequest } from "./agentTypes";
+import type { AgentCatalog, AgentRun, AgentRunRequest, AskRequest, AskResponse } from "./agentTypes";
 
 export interface AgentClientOptions {
   config: CloudConfig;
@@ -113,6 +113,11 @@ export class AgentClient {
 
   run(req: AgentRunRequest): Promise<CloudResult<AgentRun>> {
     return this.request<AgentRun>("POST", "/agents/run", req);
+  }
+
+  /** Primary conversational assistant: classify intent, route, and answer. */
+  ask(req: AskRequest): Promise<CloudResult<AskResponse>> {
+    return this.request<AskResponse>("POST", "/agents/ask", req);
   }
 
   listRuns(projectId: string): Promise<CloudResult<AgentRun[]>> {

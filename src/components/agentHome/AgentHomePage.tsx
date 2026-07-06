@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bot, ArrowRight, ShieldCheck, AlertTriangle } from "lucide-react";
-import { PanelHeader, Card, SectionCard, Button, type Tone } from "@/components/ui";
+import { Bot, ArrowRight, ShieldCheck, AlertTriangle, Sparkles, ListChecks, BookOpen } from "lucide-react";
+import { PanelHeader, Card, SectionCard, Badge, Button, type Tone } from "@/components/ui";
 import { useProjectStore, type Section } from "@/store/useProjectStore";
 import { useIntelligence } from "@/components/shared/useIntelligence";
 import { AiSourceBadge } from "@/components/common/AiSourceBadge";
 import { CloudClient, type AiProvenance, type CloudStatus } from "@/lib/cloud";
-import type { AgentRun, AgentType, GroundingScope } from "@/lib/agents";
+import { AGENT_LABELS, INTENT_LABELS, type AskResponse } from "@/lib/agents";
 import {
   buildProjectPulse,
   deriveAgentAvailability,
@@ -70,8 +70,8 @@ export function AgentHomePage() {
   const [syncing, setSyncing] = useState(false);
 
   const [input, setInput] = useState("");
-  const [answer, setAnswer] = useState<AgentRun | null>(null);
-  const [answerError, setAnswerError] = useState<string | null>(null);
+  const [askResult, setAskResult] = useState<AskResponse | null>(null);
+  const [askError, setAskError] = useState<string | null>(null);
 
   // Live AI + backbone status (verify + cloud status), refreshed when cloud config changes.
   useEffect(() => {
@@ -134,37 +134,37 @@ export function AgentHomePage() {
 
   const cloudOff = availability === "cloud_off";
 
-  const runPrompt = useCallback(
-    async (text: string, agentType: AgentType, scope: GroundingScope) => {
-      setAnswer(null);
-      setAnswerError(null);
-      const res = await agent.run(text, agentType, scope);
-      if (res.ok && res.run) setAnswer(res.run);
-      else setAnswerError(res.error ?? "The agent run did not complete.");
+  const submitAsk = useCallback(
+    async (message: string) => {
+      setAskResult(null);
+      setAskError(null);
+      const res = await agent.ask(message);
+      if (res.ok && res.response) setAskResult(res.response);
+      else setAskError(res.error ?? "The assistant could not answer.");
     },
     [agent],
   );
 
   const onSubmit = useCallback(() => {
     if (input.trim().length === 0) return;
-    void runPrompt(input.trim(), "engineering_copilot_cloud", "current_revision");
-  }, [input, runPrompt]);
+    void submitAsk(input.trim());
+  }, [input, submitAsk]);
 
   const onQuickPrompt = useCallback(
     (qp: QuickPrompt) => {
       setInput(qp.prompt);
-      void runPrompt(qp.prompt, qp.agentType, qp.scope);
+      void submitAsk(qp.prompt);
     },
-    [runPrompt],
+    [submitAsk],
   );
 
   const onAskAboutBlocker = useCallback(
     (b: PulseBlocker) => {
       const text = `Explain this blocker and the safe fix: "${b.title}" — ${b.message}`;
       setInput(text);
-      void runPrompt(text, "engineering_copilot_cloud", "current_revision");
+      void submitAsk(text);
     },
-    [runPrompt],
+    [submitAsk],
   );
 
   const onSync = useCallback(async () => {
@@ -177,11 +177,16 @@ export function AgentHomePage() {
     <div className="space-y-4">
       <PanelHeader
         title="Agent Home"
-        description="Tell Bloomii what you want to achieve, and the live Hardware AI Agent guides you to the next safe step — grounded, cited, and proposal-only."
+        description="Ask Bloomii in plain language. It understands your intent, stays in hardware/greenhouse scope, routes to the right specialist, and answers grounded and proposal-only."
         actions={
-          <Button variant="ghost" onClick={() => setSection("cockpit")} title="Open the full Execution Cockpit">
-            Execution Cockpit <ArrowRight size={13} />
-          </Button>
+          <>
+            <Button variant="ghost" onClick={() => setSection("agents")} title="Open the Specialist Agent Runner (advanced)">
+              <Bot size={13} /> Specialist Agent Runner
+            </Button>
+            <Button variant="ghost" onClick={() => setSection("cockpit")} title="Open the full Execution Cockpit">
+              Execution Cockpit <ArrowRight size={13} />
+            </Button>
+          </>
         }
       />
 
@@ -199,52 +204,97 @@ export function AgentHomePage() {
       <AgentPrimaryInput value={input} onChange={setInput} onSubmit={onSubmit} disabled={cloudOff} loading={agent.loading} />
       <QuickPrompts onSelect={onQuickPrompt} disabled={cloudOff || agent.loading} />
 
-      {answerError && (
+      {askError && (
         <Card className="border-amber-200 p-3">
           <p className="inline-flex items-center gap-1.5 text-xs text-amber-800">
-            <AlertTriangle size={13} /> {answerError}
+            <AlertTriangle size={13} /> {askError}
           </p>
         </Card>
       )}
 
-      {answer && (
+      {askResult && (
         <SectionCard
-          title="Agent answer"
-          actions={<AiSourceBadge provenance={answer.aiProvenance} />}
-          description="Proposal-only — review and approve in Hardware AI Agents before anything changes."
+          title={askResult.scopeGuarded ? "Bloomii — out of scope" : "Bloomii"}
+          actions={<AiSourceBadge provenance={askResult.aiProvenance} />}
+          description={
+            askResult.scopeGuarded
+              ? "Kept inside Bloomii hardware / greenhouse scope."
+              : "Answer first — findings and proposals below. Proposal-only; nothing changes without your approval."
+          }
         >
-          <p className="whitespace-pre-wrap text-sm text-slate-700">{answer.output.summary}</p>
+          {/* answerSummary — always most prominent, above findings */}
+          <p className="whitespace-pre-wrap text-sm leading-relaxed text-slate-700">{askResult.answer}</p>
 
-          {answer.output.blockers.length > 0 && (
-            <div className="mt-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-red-600">Blockers</div>
-              <ul className="mt-1 space-y-0.5">
-                {answer.output.blockers.slice(0, 5).map((b, i) => (
-                  <li key={i} className="text-[12px] text-slate-600">• {b}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {answer.output.suggestedChanges.length > 0 && (
-            <div className="mt-3">
-              <div className="text-[11px] font-semibold uppercase tracking-wide text-greenhouse-700">Suggested changes</div>
-              <ul className="mt-1 space-y-0.5">
-                {answer.output.suggestedChanges.slice(0, 5).map((c, i) => (
-                  <li key={i} className="text-[12px] text-slate-600">• {c}</li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
-            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-              <ShieldCheck size={12} /> {answer.proposedActions.length} proposed action(s) · the agent never changes your project on its own.
-            </span>
-            <Button variant="ghost" onClick={() => setSection("agents")} title="Open Hardware AI Agents to review proposals">
-              <Bot size={13} /> Review in Hardware AI Agents <ArrowRight size={12} />
-            </Button>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <Badge tone={askResult.scopeGuarded ? "amber" : "blue"}>
+              <Sparkles size={11} /> {INTENT_LABELS[askResult.intent.intent] ?? askResult.intent.intent}
+            </Badge>
+            {askResult.intent.recommendedAgent && (
+              <Badge tone="slate">
+                <Bot size={11} /> {AGENT_LABELS[askResult.intent.recommendedAgent]}
+              </Badge>
+            )}
+            {askResult.retrievalProvenance && (
+              <Badge tone="slate">
+                <BookOpen size={11} /> {askResult.retrievalProvenance.groundedSourcesCount} source(s)
+              </Badge>
+            )}
           </div>
+
+          {askResult.findings.length > 0 && (
+            <div className="mt-3">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-red-600">What I found</div>
+              <ul className="mt-1 space-y-0.5">
+                {askResult.findings.slice(0, 8).map((f, i) => (
+                  <li key={i} className="text-[12px] text-slate-600">• {f}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {askResult.proposedActions.length > 0 && (
+            <div className="mt-3">
+              <div className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-greenhouse-700">
+                <ListChecks size={12} /> Proposed actions ({askResult.proposedActions.length})
+              </div>
+              <ul className="mt-1 space-y-0.5">
+                {askResult.proposedActions.slice(0, 6).map((a) => (
+                  <li key={a.id} className="text-[12px] text-slate-600">• {a.title}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {askResult.suggestedNextPrompts.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-400">Try next</span>
+              {askResult.suggestedNextPrompts.map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => {
+                    setInput(p);
+                    void submitAsk(p);
+                  }}
+                  disabled={cloudOff || agent.loading}
+                  className="rounded-full border border-greenhouse-100 bg-white px-2.5 py-1 text-[11px] font-medium text-greenhouse-700 transition-colors hover:bg-greenhouse-50 disabled:opacity-40"
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {!askResult.scopeGuarded && (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2">
+              <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                <ShieldCheck size={12} /> Bloomii never changes your project on its own — approve proposals in the Specialist Agent Runner.
+              </span>
+              <Button variant="ghost" onClick={() => setSection("agents")} title="Open the Specialist Agent Runner">
+                <Bot size={13} /> Specialist Agent Runner <ArrowRight size={12} />
+              </Button>
+            </div>
+          )}
         </SectionCard>
       )}
 
